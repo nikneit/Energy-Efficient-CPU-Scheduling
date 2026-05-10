@@ -1,0 +1,399 @@
+#include <iostream>
+#include <vector>
+#include <queue>
+#include <algorithm>
+#include <iomanip>
+
+using namespace std;
+
+// ---------------- PROCESS STRUCTURE ----------------
+struct Process {
+    int pid;
+    int at;     // Arrival Time
+    int bt;     // Burst Time
+    int ct;     // Completion Time
+    int tat;    // Turnaround Time
+    int wt;     // Waiting Time
+    int rt;     // Response Time
+    int priority;
+    int remainingBT;
+
+    double energyRate;
+    double energyUsed;
+
+    bool completed;
+};
+
+// ---------------- COLORS ----------------
+#define GREEN "\033[1;32m"
+#define RED "\033[1;31m"
+#define CYAN "\033[1;36m"
+#define YELLOW "\033[1;33m"
+#define RESET "\033[0m"
+
+// ---------------- SORT BY ARRIVAL ----------------
+bool compareArrival(Process a, Process b) {
+    return a.at < b.at;
+}
+
+// ---------------- DISPLAY TABLE ----------------
+void display(vector<Process> p) {
+
+    double avgWT = 0;
+    double avgTAT = 0;
+    double avgRT = 0;
+    double totalEnergy = 0;
+
+    cout << CYAN << "\n================ FINAL TABLE ================\n" << RESET;
+
+    cout << left
+         << setw(8)  << "PID"
+         << setw(8)  << "AT"
+         << setw(8)  << "BT"
+         << setw(8)  << "CT"
+         << setw(8)  << "TAT"
+         << setw(8)  << "WT"
+         << setw(8)  << "RT"
+         << setw(12) << "Energy"
+         << endl;
+
+    for(auto x : p) {
+
+        cout << left
+             << setw(8)  << ("P" + to_string(x.pid))
+             << setw(8)  << x.at
+             << setw(8)  << x.bt
+             << setw(8)  << x.ct
+             << setw(8)  << x.tat
+             << setw(8)  << x.wt
+             << setw(8)  << x.rt
+             << setw(12) << x.energyUsed
+             << endl;
+
+        avgWT += x.wt;
+        avgTAT += x.tat;
+        avgRT += x.rt;
+
+        totalEnergy += x.energyUsed;
+    }
+
+    avgWT /= p.size();
+    avgTAT /= p.size();
+    avgRT /= p.size();
+
+    cout << GREEN << "\nAverage Waiting Time     : " << avgWT << RESET << endl;
+    cout << GREEN << "Average Turnaround Time : " << avgTAT << RESET << endl;
+    cout << GREEN << "Average Response Time   : " << avgRT << RESET << endl;
+    cout << GREEN << "Total Energy Used       : " << totalEnergy << " W" << RESET << endl;
+}
+
+// ---------------- GANTT CHART ----------------
+void printGantt(vector<string> processOrder, vector<int> completion) {
+
+    cout << YELLOW << "\n================ GANTT CHART ================\n" << RESET;
+
+    for(auto x : processOrder) {
+        cout << "|  " << x << "  ";
+    }
+
+    cout << "|" << endl;
+
+    cout << "0";
+
+    for(int x : completion) {
+        cout << setw(6) << x;
+    }
+
+    cout << endl;
+}
+
+// ---------------- MAIN ----------------
+int main() {
+
+    int n;
+
+    cout << CYAN << "\n========== ENERGY EFFICIENT CPU SCHEDULING ==========\n" << RESET;
+
+    cout << "\n1. FCFS Scheduling";
+    cout << "\n2. SJF Scheduling";
+    cout << "\n3. Priority Scheduling";
+    cout << "\n4. Round Robin Scheduling";
+
+    int choice;
+
+    cout << "\n\nSelect Scheduling Algorithm: ";
+    cin >> choice;
+
+    cout << "\nEnter Number of Processes: ";
+    cin >> n;
+
+    vector<Process> p(n);
+
+    // ---------------- INPUT ----------------
+    for(int i = 0; i < n; i++) {
+
+        p[i].pid = i + 1;
+
+        cout << "\nProcess P" << i + 1 << endl;
+
+        cout << "Arrival Time: ";
+        cin >> p[i].at;
+
+        cout << "Burst Time: ";
+        cin >> p[i].bt;
+
+        // Priority only for Priority Scheduling
+        if(choice == 3) {
+            cout << "Priority: ";
+            cin >> p[i].priority;
+        }
+
+        cout << "Energy Consumption Rate: ";
+        cin >> p[i].energyRate;
+
+        p[i].remainingBT = p[i].bt;
+
+        p[i].completed = false;
+    }
+
+    sort(p.begin(), p.end(), compareArrival);
+
+    vector<string> gantt;
+    vector<int> completion;
+
+    // ======================================================
+    // FCFS
+    // ======================================================
+    if(choice == 1) {
+
+        int time = 0;
+
+        for(int i = 0; i < n; i++) {
+
+            if(time < p[i].at)
+                time = p[i].at;
+
+            p[i].rt = time - p[i].at;
+
+            gantt.push_back("P" + to_string(p[i].pid));
+
+            time += p[i].bt;
+
+            p[i].ct = time;
+
+            completion.push_back(time);
+
+            p[i].tat = p[i].ct - p[i].at;
+
+            p[i].wt = p[i].tat - p[i].bt;
+
+            p[i].energyUsed =
+                p[i].bt * p[i].energyRate;
+        }
+
+        printGantt(gantt, completion);
+
+        display(p);
+    }
+
+    // ======================================================
+    // SJF
+    // ======================================================
+    else if(choice == 2) {
+
+        int completed = 0;
+        int time = 0;
+
+        while(completed != n) {
+
+            int idx = -1;
+            int mn = 99999;
+
+            for(int i = 0; i < n; i++) {
+
+                if(!p[i].completed &&
+                   p[i].at <= time &&
+                   p[i].bt < mn) {
+
+                    mn = p[i].bt;
+                    idx = i;
+                }
+            }
+
+            if(idx != -1) {
+
+                p[idx].rt = time - p[idx].at;
+
+                gantt.push_back("P" + to_string(p[idx].pid));
+
+                time += p[idx].bt;
+
+                p[idx].ct = time;
+
+                completion.push_back(time);
+
+                p[idx].tat = p[idx].ct - p[idx].at;
+
+                p[idx].wt = p[idx].tat - p[idx].bt;
+
+                p[idx].energyUsed =
+                    p[idx].bt * p[idx].energyRate;
+
+                p[idx].completed = true;
+
+                completed++;
+            }
+            else {
+                time++;
+            }
+        }
+
+        printGantt(gantt, completion);
+
+        display(p);
+    }
+
+    // ======================================================
+    // PRIORITY
+    // ======================================================
+    else if(choice == 3) {
+
+        int completed = 0;
+        int time = 0;
+
+        while(completed != n) {
+
+            int idx = -1;
+            int highest = 99999;
+
+            for(int i = 0; i < n; i++) {
+
+                if(!p[i].completed &&
+                   p[i].at <= time &&
+                   p[i].priority < highest) {
+
+                    highest = p[i].priority;
+                    idx = i;
+                }
+            }
+
+            if(idx != -1) {
+
+                p[idx].rt = time - p[idx].at;
+
+                gantt.push_back("P" + to_string(p[idx].pid));
+
+                time += p[idx].bt;
+
+                p[idx].ct = time;
+
+                completion.push_back(time);
+
+                p[idx].tat = p[idx].ct - p[idx].at;
+
+                p[idx].wt = p[idx].tat - p[idx].bt;
+
+                p[idx].energyUsed =
+                    p[idx].bt * p[idx].energyRate;
+
+                p[idx].completed = true;
+
+                completed++;
+            }
+            else {
+                time++;
+            }
+        }
+
+        printGantt(gantt, completion);
+
+        display(p);
+    }
+
+    // ======================================================
+    // ROUND ROBIN
+    // ======================================================
+    else if(choice == 4) {
+
+        int tq;
+
+        cout << "\nEnter Time Quantum: ";
+        cin >> tq;
+
+        queue<int> q;
+
+        vector<bool> visited(n, false);
+
+        int time = 0;
+        int completed = 0;
+
+        q.push(0);
+        visited[0] = true;
+
+        while(completed != n) {
+
+            int idx = q.front();
+            q.pop();
+
+            if(p[idx].remainingBT == p[idx].bt) {
+                p[idx].rt = time - p[idx].at;
+            }
+
+            if(p[idx].remainingBT > tq) {
+
+                gantt.push_back("P" + to_string(p[idx].pid));
+
+                time += tq;
+
+                p[idx].remainingBT -= tq;
+
+                completion.push_back(time);
+            }
+            else {
+
+                gantt.push_back("P" + to_string(p[idx].pid));
+
+                time += p[idx].remainingBT;
+
+                completion.push_back(time);
+
+                p[idx].remainingBT = 0;
+
+                p[idx].ct = time;
+
+                p[idx].tat = p[idx].ct - p[idx].at;
+
+                p[idx].wt = p[idx].tat - p[idx].bt;
+
+                p[idx].energyUsed =
+                    p[idx].bt * p[idx].energyRate;
+
+                completed++;
+            }
+
+            for(int i = 1; i < n; i++) {
+
+                if(!visited[i] && p[i].at <= time) {
+
+                    q.push(i);
+
+                    visited[i] = true;
+                }
+            }
+
+            if(p[idx].remainingBT > 0) {
+                q.push(idx);
+            }
+        }
+
+        printGantt(gantt, completion);
+
+        display(p);
+    }
+
+    else {
+        cout << RED << "\nInvalid Choice\n" << RESET;
+    }
+
+    return 0;
+}
